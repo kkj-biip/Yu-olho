@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Yu-olho — Organic</title></head><body>
+<div style="background:#000;color:#aaa;font:11px monospace;border:1px solid #242424;border-radius:8px;overflow:hidden">
+<div style="display:flex;justify-content:space-between;padding:12px"><span>YU / OPTICAL LAB</span><span id="name">05 — ORGANIC</span></div>
+<canvas id="eye" style="width:100%;height:340px;display:block;touch-action:none" aria-label="Olho interativo"></canvas>
+<div style="display:flex;gap:6px;padding:12px;justify-content:center" id="controls"></div>
+<div style="text-align:center;padding:0 12px 14px;color:#777">TOQUE PARA DIRECIONAR O OLHAR</div>
+</div>
+<script>
+const canvas=document.getElementById('eye'),ctx=canvas.getContext('2d');
+const configs=[
+['HUMAN',.32,.98,.92,1.0,0],
+['NOCTURNAL',.36,.79,.70,.83,-.06],
+['DEPTH',.27,1.10,.79,1.08,.04],
+['SILVER',.23,1.25,1.04,.9,-.03],
+['ORGANIC',.30,1.24,1.14,0.82,.07]
+];
+let model=4,x=0,y=0,tx=0,ty=0,w=0,h=0,last=0,dirty=true;
+const controls=document.getElementById('controls');
+configs.forEach((m,i)=>{let b=document.createElement('button');b.textContent='0'+(i+1);b.style.cssText='background:#121212;color:#ccc;border:1px solid #444;border-radius:4px;padding:9px 15px;font:12px monospace;cursor:pointer';b.onclick=()=>{model=i;dirty=true;document.getElementById('name').textContent='0'+(i+1)+' — '+m[0];select()};controls.appendChild(b)});
+function select(){[...controls.children].forEach((b,i)=>{b.style.background=i===model?'#ddd':'#121212';b.style.color=i===model?'#111':'#ccc'})}select();
+function resize(){w=canvas.width=Math.max(300,Math.round(canvas.clientWidth*1.5));h=canvas.height=Math.round(canvas.clientHeight*1.5);dirty=true}
+new ResizeObserver(resize).observe(canvas);resize();
+canvas.onpointerdown=e=>{let r=canvas.getBoundingClientRect();tx=Math.max(-1,Math.min(1,(e.clientX-r.left-r.width/2)/(r.width/2)));ty=Math.max(-1,Math.min(1,(e.clientY-r.top-r.height/2)/(r.height/2)));dirty=true};
+const hash=(a,b)=>{let q=Math.sin(a*127.1+b*311.7)*43758.5453;return q-Math.floor(q)};
+const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+function render(){
+let c=configs[model],R=w*.37,cy=h*.49,cx=w*.5,aspect=c[1],irisR=.30*c[3],ix=x*.26,iy=y*.17;
+ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
+let step=3;
+for(let py=Math.max(0,Math.floor(cy-R*.78));py<Math.min(h,cy+R*.78);py+=step){
+for(let px=Math.max(0,Math.floor(cx-R*1.22));px<Math.min(w,cx+R*1.22);px+=step){
+let u=(px-cx)/R,v=(py-cy)/R;
+let lens=Math.pow(Math.max(0,1-Math.abs(u)),.67);
+let upper=-.32*lens*aspect+.045*u+c[5]*u*u;
+let lower=.24*lens*aspect+.036*u;
+let edge=Math.min(v-upper,lower-v);
+let n=hash(px,py),noise=hash(Math.floor(px/9),Math.floor(py/9));
+let lum=0;
+let topFold=upper-.11-.04*Math.cos(u*3);
+let bottomFold=lower+.11;
+let skin=Math.exp(-Math.pow(u/1.02,6))*Math.exp(-Math.pow((v+.06)/.48,2));
+if(Math.abs(u)<1.2){
+lum=skin*(.08+.1*noise);
+lum+=.25*Math.exp(-Math.pow((v-topFold)/.09,2))*Math.exp(-Math.pow(u/.86,6));
+lum-=.12*Math.exp(-Math.pow((v-topFold+.04)/.024,2))*lens;
+lum+=.14*Math.exp(-Math.pow((v-bottomFold)/.072,2))*lens;
+lum+=.09*Math.exp(-Math.pow((v-lower-.026)/.014,2))*lens;
+}
+if(edge>0&&Math.abs(u)<1){
+let shadow=clamp(edge/.08);
+let sphere=Math.sqrt(Math.max(0,1-u*u*.85-v*v));
+lum=(.28+.46*sphere)*(.35+.65*shadow)*c[2];
+let dx=u-ix,dy=(v-iy)*1.02,rr=Math.hypot(dx,dy)/irisR,a=Math.atan2(dy,dx);
+if(rr<1){
+let radial=.52+.20*Math.sin(a*93+rr*18)+.12*Math.sin(a*147-rr*23)+.07*Math.sin(a*211+rr*44);
+let fibers=.5+.5*Math.sin(a*48+3*Math.sin(rr*12)+rr*15);
+lum=(.12+.37*radial+.12*fibers)*Math.sin(Math.PI*clamp(rr,.01,.99))+.075;
+lum*=.5+.5*clamp((1-rr)/.12);
+lum*=.65+.35*shadow;
+if(rr<c[0]*1.55)lum=.009+.008*n;
+let spec=Math.exp(-((dx+irisR*.21)**2+(dy+irisR*.30)**2)/(.014**2));
+lum+=spec*.83;
+}else{
+let vu=u-ix*.75,vv=v-iy*.75;
+for(let k=0;k<9;k++){
+let angle=k*2.399+model*.43;
+let vx=vu*Math.cos(angle)+vv*Math.sin(angle),vy=-vu*Math.sin(angle)+vv*Math.cos(angle);
+let line=.025*Math.sin(vx*17+k)+.012*Math.sin(vx*36+k*2);
+if(vx>irisR*.99&&vx<1.12){
+let d=Math.abs(vy-line);
+lum-=.17*Math.exp(-d*d/.000035)*clamp((vx-irisR)*4)*shadow;
+let branch=.06*Math.sin(vx*7+k);
+lum-=.07*Math.exp(-Math.pow((vy-line-branch)/.006,2))*shadow;
+}
+}
+}
+lum-=.15*Math.exp(-edge/.012);
+}
+if(Math.abs(u)<1&&v<upper&&v>upper-.022)lum*=.2;
+lum=clamp(lum*(.78+.40*n));
+if(lum<.028)continue;
+let radius=clamp(Math.sqrt(lum)*1.46,.13,1.45);
+ctx.fillStyle='rgba(235,235,235,'+clamp(lum*1.5)+')';
+ctx.beginPath();ctx.arc(px+(n-.5)*.6,py+(noise-.5)*.5,radius,0,Math.PI*2);ctx.fill();
+}
+}
+}
+function frame(t){let dt=Math.min(.05,(t-last)/1000||.016);last=t;let k=1-Math.exp(-dt/1.05);if(Math.abs(x-tx)+Math.abs(y-ty)>.002){x+=(tx-x)*k;y+=(ty-y)*k;dirty=true}if(dirty&&w){render();dirty=false}requestAnimationFrame(frame)}requestAnimationFrame(frame);
+</script></body></html>
